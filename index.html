@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Lenda de Eldoria — RPG Medieval</title>
+<style>
+html,body{margin:0;height:100%;background:#0d0b14;overflow:hidden;font-family:monospace}
+#w{display:flex;height:100%;align-items:center;justify-content:center}
+canvas{image-rendering:pixelated;width:min(100vw,calc(100vh*4/3));aspect-ratio:4/3;background:#000}
+#pad{display:none;position:fixed;bottom:calc(8px + env(safe-area-inset-bottom,0px));left:0;right:0;justify-content:space-between;padding:0 10px;pointer-events:none}
+#mb{display:none;position:fixed;top:calc(8px + env(safe-area-inset-top,0px));right:10px;width:36px;height:36px;font-size:16px}
+@media(pointer:coarse){#pad,#mb{display:flex}}
+.nopad #pad{display:none!important}
+#joy{display:none;position:relative;width:110px;height:110px;border-radius:50%;background:#fff3;pointer-events:auto;touch-action:none}
+#joy i{position:absolute;left:35px;top:35px;width:40px;height:40px;border-radius:50%;background:#fff8;pointer-events:none}
+.ana .dp{display:none}.ana #joy{display:block}
+.dp{display:grid;grid-template-areas:". u ." "l . r" ". d .";gap:4px}.ab{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+b{pointer-events:auto;width:46px;height:46px;border-radius:50%;background:#fff4;color:#fff;display:flex;align-items:center;justify-content:center;font:20px sans-serif;user-select:none;touch-action:none}
+</style></head><body>
+<div id="w"><canvas id="c"></canvas></div>
+<div id="pad"><div class="dp"><b data-k="ArrowUp" style="grid-area:u">▲</b><b data-k="ArrowLeft" style="grid-area:l">◀</b><b data-k="ArrowRight" style="grid-area:r">▶</b><b data-k="ArrowDown" style="grid-area:d">▼</b></div>
+<div id="joy"><i></i></div>
+<div class="ab"><b data-k="KeyQ">Q</b><b data-k="KeyH">H</b><b data-k="KeyE">E</b><b data-k="Space">⚔</b></div></div>
+<b data-k="Escape" id="mb">☰</b>
+<div id="ol" style="display:none;position:fixed;inset:0;background:#000e;z-index:9;color:#fff;padding:14px;font:14px sans-serif;overflow:auto;text-align:center"><b style="all:unset;font-size:18px">Jogar Online (2 jogadores)</b><p id="olm" style="margin:8px 0">Um cria a sala; o outro digita o código.</p>
+<p><button id="olh">Criar sala</button> <button id="olx">Fechar</button></p>
+<div id="olo" style="font:bold 44px monospace;letter-spacing:6px;margin:10px 0;min-height:50px"></div>
+<p style="margin:14px 0 4px">Ou digite o código do amigo:</p><input id="oli" inputmode="numeric" maxlength="5" style="font:24px monospace;width:7em;text-align:center"> <button id="ola">Entrar</button></div>
+<script>
+const VW=320,VH=240,cv=document.getElementById('c'),g=cv.getContext('2d');cv.width=VW;cv.height=VH;
+const mk=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
+let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+const R_=(c,x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h)};
+const cl=(v,a,b)=>Math.max(a,Math.min(b,v));
+/* ===== PIXEL ART GERADA POR CÓDIGO: tileset, folhas de sprites (cortadas por fatias) ===== */
+const TL=mk(256,16),tc=TL.getContext('2d');
+function tile(i,fn){tc.save();tc.translate(i*16,0);tc.beginPath();tc.rect(0,0,16,16);tc.clip();fn(tc);tc.restore()}
+const speck=(c,n,cols)=>{for(let k=0;k<n;k++)R_(c,rnd()*16|0,rnd()*16|0,1,1,cols[rnd()*cols.length|0])};
+const grass=c=>{R_(c,0,0,16,16,'#4c9a3c');speck(c,22,['#5cae48','#3f8733','#6bbd55'])};
+tile(0,grass);
+tile(1,c=>{grass(c);[[3,4,'#f5e663'],[10,9,'#fff'],[6,12,'#e9648c'],[12,3,'#fff']].forEach(([x,y,k])=>R_(c,x,y,2,2,k))});
+tile(2,c=>{R_(c,0,0,16,16,'#c9a36a');speck(c,26,['#b58d56','#dcb87e','#a37b48'])});
+tile(3,c=>{R_(c,0,0,16,16,'#2f6fd0');R_(c,2,4,5,1,'#6aa0ee');R_(c,9,11,5,1,'#6aa0ee')});
+tile(4,c=>{R_(c,0,0,16,16,'#2f6fd0');R_(c,8,3,5,1,'#6aa0ee');R_(c,2,10,5,1,'#6aa0ee')});
+tile(5,c=>{grass(c);R_(c,7,10,3,6,'#6b4423');R_(c,2,1,12,10,'#2d6b2a');R_(c,4,0,8,3,'#2d6b2a');R_(c,4,3,3,3,'#3f8c3a');R_(c,9,6,3,3,'#245823')});
+tile(6,c=>{R_(c,0,0,16,16,'#9aa0aa');for(let y=0;y<16;y+=4){R_(c,0,y,16,1,'#6f7580');R_(c,(y/4%2)*8+4,y,1,4,'#6f7580')}});
+tile(7,c=>{R_(c,0,0,16,16,'#b5452f');for(let y=3;y<16;y+=4)R_(c,0,y,16,1,'#8a3020');R_(c,0,0,16,1,'#d0634a')});
+tile(8,c=>{R_(c,0,0,16,16,'#9aa0aa');R_(c,3,2,10,14,'#5a3a1c');R_(c,4,3,8,13,'#7a5230');R_(c,10,9,1,2,'#f2c94c')});
+tile(9,c=>{R_(c,0,0,16,16,'#a97c4f');for(let y=0;y<16;y+=4)R_(c,0,y,16,1,'#8a6238')});
+tile(10,c=>{R_(c,0,0,16,16,'#6b6470');speck(c,20,['#7d7683','#585160']);R_(c,3,3,6,4,'#857e8c')});
+tile(11,c=>{R_(c,0,0,16,16,'#3a3340');speck(c,20,['#4a4250','#2e2834'])});
+tile(12,c=>{R_(c,0,0,16,16,'#d9480f');speck(c,14,['#ffa94d','#f03e3e'])});
+tile(13,c=>{R_(c,0,0,16,16,'#2f6fd0');R_(c,0,2,16,12,'#8a5a2b');for(let x=0;x<16;x+=4)R_(c,x,2,1,12,'#6b431c')});
+tile(14,c=>{R_(c,0,0,16,16,'#7b8494');R_(c,0,0,16,3,'#a5adbb');R_(c,0,6,16,1,'#5a6272');R_(c,0,12,16,1,'#5a6272')});
+tile(15,c=>{R_(c,0,0,16,16,'#a01c2c');R_(c,0,0,2,16,'#f2c94c');R_(c,14,0,2,16,'#f2c94c')});
+const SO=new Set([3,4,5,6,7,8,10,12,14]);
+// pessoa: [pele, cabelo, túnica, calça, extra] — 3 quadros x 4 direções (baixo, cima, esq, dir)
+const PAL={hero:['#f1c27d','#5b3a1e','#3b6fd4','#5a4632'],anc:['#f1c27d','#ddd','#7a4fa0','#4a3a5a','beard'],fer:['#e0ac69','#222','#8a5a2b','#3a3a3a','beard'],pad:['#f1c27d','#a0522d','#e8e0d0','','dress'],men:['#f1c27d','#e0b030','#c0392b','#3b4a7a'],gua:['#f1c27d','#555','#8a96a8','#5a6272','helm'],rei:['#f1c27d','#ccc','#b02a37','#4a2a2a','crown'],mer:['#e0ac69','#3a2a1a','#2e8b57','#4a3a2a'],tav:['#f1c27d','#c0392b','#d98c3f','','dress'],bib:['#f1c27d','#5b3a1e','#4b6cb7','','dress'],pes:['#e0ac69','#8a6a3a','#3f7f9f','#5a4a2a','beard'],gob:['#7fb64a','#2e4a1a','#6b4a2a','#3a2a1a','helm']};
+function sheet(p){const c=mk(48,64),x=c.getContext('2d'),[sk,hr,tn,pn,ex]=p;
+for(let d=0;d<4;d++)for(let f=0;f<3;f++){const o=f*16,y=d*16,side=d>1,up=d==1,lf=f==1?-1:0,rf=f==2?-1:0;
+R_(x,o+3,y+14,10,2,'rgba(0,0,0,.25)');
+if(ex=='dress')R_(x,o+4,y+9,8,5,tn);else{R_(x,o+5,y+11+lf,2,3,pn);R_(x,o+9,y+11+rf,2,3,pn);R_(x,o+5,y+14+lf,2,1,'#2b2118');R_(x,o+9,y+14+rf,2,1,'#2b2118')}
+R_(x,o+(side?5:4),y+6,side?6:8,6,tn);
+R_(x,o+(side?6:3),y+7,1,4,sk);R_(x,o+(side?9:12),y+7,1,4,sk);
+R_(x,o+4,y+1,8,7,sk);R_(x,o+4,y+1,8,up?7:3,hr);
+if(!up&&!side){R_(x,o+4,y+1,1,5,hr);R_(x,o+11,y+1,1,5,hr)}
+if(side)R_(x,o+(d==2?9:4),y+1,3,6,hr);
+if(d==0){R_(x,o+6,y+5,1,1,'#222');R_(x,o+9,y+5,1,1,'#222')}
+if(d==2)R_(x,o+5,y+5,1,1,'#222');if(d==3)R_(x,o+10,y+5,1,1,'#222');
+if(ex=='beard'&&d!=1)R_(x,o+5,y+7,6,3,'#e8e8e8');
+if(ex=='helm')R_(x,o+3,y,10,4,'#aab2bf');
+if(ex=='crown')R_(x,o+4,y,8,2,'#f2c94c');}
+return c}
+const SH={};for(const k in PAL)SH[k]=sheet(PAL[k]);
+const SL=mk(32,16),sx=SL.getContext('2d');
+for(let f=0;f<2;f++){const o=f*16,h=f?7:9,t=16-h;R_(sx,o+2,t,12,h,'#5ad05a');R_(sx,o+3,t-1,10,1,'#5ad05a');R_(sx,o+4,t+2,2,2,'#fff');R_(sx,o+9,t+2,2,2,'#fff');R_(sx,o+5,t+3,1,1,'#222');R_(sx,o+10,t+3,1,1,'#222')}
+const WF=mk(32,16),wx=WF.getContext('2d');
+for(let f=0;f<2;f++){const o=f*16;R_(wx,o+3,6,10,5,'#8a8f99');R_(wx,o+11,4,4,4,'#9aa0aa');R_(wx,o+14,5,2,2,'#555');R_(wx,o+11,3,1,2,'#9aa0aa');R_(wx,o+1,5,3,2,'#8a8f99');R_(wx,o+4+f,11,2,3,'#6e737c');R_(wx,o+10-f,11,2,3,'#6e737c');R_(wx,o+13,5,1,1,'#f33')}
+const DR=mk(64,32),dx=DR.getContext('2d');
+for(let f=0;f<2;f++){const o=f*32,w=f*4;R_(dx,o,8-w,8,10,'#7a1712');R_(dx,o+24,8-w,8,10,'#7a1712');R_(dx,o+8,10,16,14,'#b3261e');R_(dx,o+12,14,8,8,'#f0a35a');R_(dx,o+11,2,10,9,'#c62f26');R_(dx,o+9,0,2,3,'#f5e1a4');R_(dx,o+21,0,2,3,'#f5e1a4');R_(dx,o+13,5,2,2,'#ffd43b');R_(dx,o+17,5,2,2,'#ffd43b');R_(dx,o+12,9,8,2,'#7a1712');R_(dx,o+9,24,4,6,'#8f1d17');R_(dx,o+19,24,4,6,'#8f1d17');R_(dx,o+22,22,8,3,'#b3261e')}
+const IT=mk(80,16),ix=IT.getContext('2d'),IK={cogumelo:0,minerio:1,gato:2,pocao:3,moeda:4};
+R_(ix,4,6,8,3,'#d33');R_(ix,6,5,4,1,'#d33');R_(ix,6,7,2,1,'#fff');R_(ix,10,6,1,1,'#fff');R_(ix,6,9,4,5,'#f3e5c8');
+R_(ix,18,7,10,7,'#6f7a8a');R_(ix,20,5,6,3,'#8995a6');R_(ix,21,9,2,2,'#e9b44c');R_(ix,25,11,2,2,'#e9b44c');
+R_(ix,35,7,9,6,'#f0a24a');R_(ix,34,3,5,5,'#f0a24a');R_(ix,34,2,1,2,'#f0a24a');R_(ix,38,2,1,2,'#f0a24a');R_(ix,44,6,2,6,'#f0a24a');R_(ix,35,4,1,1,'#222');R_(ix,37,4,1,1,'#222');
+R_(ix,53,3,6,3,'#ccc');R_(ix,52,6,8,8,'#e03a5a');R_(ix,53,7,2,3,'#ff9fb0');
+R_(ix,69,5,6,6,'#f2c94c');R_(ix,70,6,4,4,'#ffe27a');
+/* ===== MAPAS (montados com o tileset) ===== */
+const mkMap=(w,h,f)=>({w,h,t:Array.from({length:h},()=>Array(w).fill(f)),npcs:[],items:[],warps:[]});
+const fill=(m,x,y,w,h,t)=>{for(let j=y;j<y+h;j++)for(let i=x;i<x+w;i++)if(m.t[j]&&m.t[j][i]!==undefined)m.t[j][i]=t};
+const border=(m,t)=>{fill(m,0,0,m.w,1,t);fill(m,0,m.h-1,m.w,1,t);fill(m,0,0,1,m.h,t);fill(m,m.w-1,0,1,m.h,t)};
+const house=(m,x,y)=>{fill(m,x,y,3,1,7);fill(m,x,y+1,3,2,6);m.t[y+2][x+1]=8;m.warps.push({x:x+1,y:y+2,door:1,hx:x,hy:y})};
+const scatter=(m,n,t)=>{for(let k=0;k<n;k++){const x=rnd()*m.w|0,y=rnd()*m.h|0;if(m.t[y][x]===0)m.t[y][x]=t}};
+const npc=(m,id,nm,pal,x,y,talk)=>{if(SO.has(m.t[y][x]))m.t[y][x]=0;m.npcs.push({id,nm,pal,x:x*16,y:y*16,d:0,talk})};
+const item=(m,k,x,y)=>{if(SO.has(m.t[y][x]))m.t[y][x]=0;m.items.push({k,x:x*16,y:y*16})};
+const qs=id=>S.q[id]|0;
+const NOMES={vila:'Vila Pedraverde',mundo:'Campos de Eldoria',cidade:'Cidade de Altaforte',caverna:'Montanha de Cinzas',rio:'Vila Riobranco'};
+let MAPS={};
+function buildMaps(){
+seed=7;
+let v=mkMap(24,18,0);scatter(v,25,1);scatter(v,30,5);border(v,5);
+fill(v,1,9,23,1,2);fill(v,11,1,1,16,2);house(v,4,4);house(v,15,4);house(v,4,12);house(v,15,12);
+v.warps.push({x:23,y:9,to:'mundo',tx:3,ty:13});
+npc(v,'anc','Ancião Bernardo','anc',12,8,()=>{
+ if(!qs('m1')){S.q.m1=1;S.wpn=2;return['Ah, finalmente acordou, jovem Aren! Há três luas o dragão Drakarion queima as aldeias do norte.','Esta espada de ferro era do seu pai. Leve-a, serve melhor que esse graveto de madeira.','Siga a estrada para leste e depois ao nordeste: o Rei Aldric, em Altaforte, precisa de bravos como você.','(Você recebeu a Espada de Ferro! Aperte Q para ver suas missões.)']}
+ return qs('m1')==1?['Siga a estrada para leste, rapaz. Altaforte fica ao nordeste, depois da ponte sobre o rio.']:['Tenho orgulho de você, Aren. Que os deuses guiem a sua lâmina!']});
+npc(v,'fer','Ferreiro Tomás','fer',6,11,()=>{const s=qs('s3');
+ if(!s){S.q.s3=1;return['Sou Tomás, o ferreiro. Boa espada a sua... mas ferro comum não fura escama de dragão.','Traga-me 3 minérios das pedras dos Campos e eu forjo uma lâmina de aço para você.']}
+ if(s==1){if(S.inv.minerio>=3){S.inv.minerio-=3;S.q.s3=2;S.wpn=3;return['Que belo minério! Deixe comigo... Pronto!','A Espada de Aço está forjada. Mais pesada e muito mais afiada!']}return['Ainda preciso de minério: você tem '+S.inv.minerio+'/3.']}
+ return['Aquela espada vai dar trabalho ao dragão, pode apostar!']});
+npc(v,'pad','Padeira Lúcia','pad',14,11,()=>{const s=qs('s1');
+ if(!s){S.q.s1=1;return['Meu forno está apagado e a vila sem pão! Preciso de 3 cogumelos vermelhos para a minha receita.','Eles crescem soltos pelos Campos, a leste daqui. Pode me ajudar?']}
+ if(s==1){if(S.inv.cogumelo>=3){S.inv.cogumelo-=3;S.q.s1=2;S.gold+=30;S.inv.pocao+=2;gain(10);return['Cogumelos perfeitos! Toma 30 moedas e duas poções de ervas. Obrigada, Aren!']}return['Você tem '+S.inv.cogumelo+'/3 cogumelos. Procure pelos Campos!']}
+ return['O pão de cogumelo saiu uma delícia. Volte sempre!']});
+npc(v,'men','Pedro','men',9,12,()=>{const s=qs('s2');
+ if(!s){S.q.s2=1;return['Buáá! Meu gatinho Mingau fugiu! Acho que ele foi para os Campos, bem longe, no canto sudeste...','Se você achar ele, eu te dou minhas moedinhas!']}
+ if(s==1){if(S.flags.gato){S.q.s2=2;S.gold+=25;gain(10);return['Mingau voltou?! Obrigado, obrigado! Fica com minhas 25 moedinhas!']}return['Você viu o Mingau? Ele é laranja e muito medroso...']}
+ return['O Mingau agora dorme o dia todo no meu colo.']});
+npc(v,'gua','Guarda Rui','gua',21,10,()=>['Os goblins andam atacando viajantes nos Campos. Mantenha a espada afiada!','Dica: aperte H para beber uma poção e recuperar vida.']);
+MAPS.vila=v;
+let w=mkMap(44,26,0);scatter(w,60,1);scatter(w,120,5);border(w,5);
+fill(w,20,1,2,24,3);fill(w,1,13,42,1,2);fill(w,20,13,2,1,13);
+fill(w,31,2,7,3,14);w.t[4][34]=8;fill(w,34,5,1,8,2);
+fill(w,7,1,9,4,10);w.t[4][11]=8;fill(w,11,5,1,8,2);
+house(w,26,16);house(w,32,16);house(w,38,16);fill(w,29,14,1,6,2);fill(w,25,19,17,1,2);
+w.warps.push({x:1,y:13,to:'vila',tx:22,ty:9},{x:34,y:5,to:'cidade',tx:12,ty:17},{x:11,y:5,to:'caverna',tx:10,ty:13,need:'chave'});
+npc(w,'pes','Pescador Zé','pes',22,12,()=>{const s=qs('s5');
+ if(!s){S.q.s5=1;return['Ô de casa! Esses slimes verdes estão estragando minha pesca no rio.','Se derrotar 3 deles, te pago 20 moedas e uma poção!']}
+ if(s==1){if(S.kills.slime>=3){S.q.s5=2;S.gold+=20;S.inv.pocao++;gain(10);return['Haha, o rio está limpo! Aqui está o pagamento, rapaz.']}return['Slimes derrotados: '+S.kills.slime+'/3.']}
+ return['Agora sim a pesca rende! Quer um peixe? Brincadeira, acabaram.']});
+npc(w,'marta','Anciã Marta','bib',31,20,()=>['Bem-vindo a Riobranco, viajante. Aqui sempre foi um lugar de paz.','Os cogumelos vermelhos crescem perto das árvores. E há minério brilhante nas pedras ao pé da montanha.','Quem entra na Montanha de Cinzas precisa da chave do Rei, pois o selo antigo não abre para qualquer um.']);
+[[6,9],[15,20],[28,7]].forEach(p=>item(w,'cogumelo',...p));[[9,7],[17,8],[14,17]].forEach(p=>item(w,'minerio',...p));item(w,'gato',40,22);
+MAPS.mundo=w;
+let c=mkMap(26,20,0);border(c,14);fill(c,1,9,24,2,2);fill(c,12,6,2,13,2);
+fill(c,6,1,14,5,14);fill(c,7,2,12,3,9);fill(c,12,2,2,3,15);fill(c,12,5,2,1,15);
+house(c,2,3);house(c,21,3);house(c,2,13);house(c,21,13);c.t[19][12]=2;c.t[19][13]=2;
+c.warps.push({x:12,y:19,to:'mundo',tx:34,ty:7},{x:13,y:19,to:'mundo',tx:34,ty:7});
+npc(c,'rei','Rei Aldric','rei',12,3,()=>{
+ if(S.flags.dragao)return['Herói de Eldoria! Drakarion não existe mais, e o reino inteiro canta o seu nome, Aren!'];
+ if(!qs('m1'))return['Hum? Um rapaz da vila... Fale primeiro com o Ancião Bernardo, jovem.'];
+ if(qs('m1')==1){S.q.m1=2;S.q.m2=1;return['Então você é o herdeiro do velho Caio! Bem-vindo a Altaforte.','Drakarion queima os nossos campos. Antes de enfrentá-lo, prove sua coragem: derrote 5 goblins que infestam os Campos.','Volte a mim e eu lhe darei a chave do selo da Montanha de Cinzas.']}
+ if(qs('m2')==1){if(S.kills.goblin>=5){S.q.m2=2;S.q.m3=1;S.flags.chave=1;S.gold+=50;S.mhp+=4;S.hp=S.mhp;return['Cinco goblins! Você tem coração de herói.','Tome esta chave real, 50 moedas e este escudo abençoado (+4 de vida máxima).','A Montanha de Cinzas fica a noroeste dos Campos. Vá e acabe com Drakarion!']}return['Goblins derrotados: '+S.kills.goblin+'/5. Volte quando terminar.']}
+ return['Que a luz o proteja, Aren. Todo o reino torce por você!']});
+npc(c,'g1','Guarda Real','gua',11,6,()=>['Ninguém passa sem motivo... mas você tem cara de herói. Pode entrar.']);
+npc(c,'g2','Guarda Real','gua',14,6,()=>['O Rei está esperando bravos guerreiros. Fale com ele.']);
+npc(c,'hel','Capitã Helena','gua',8,9,()=>['Sou Helena, capitã da guarda. Drakarion cospe fogo em leque: ande de lado e ataque quando ele parar.','Ele também investe contra você de tempos em tempos. Fique atento!']);
+npc(c,'gre','Taverneira Greta','tav',4,11,()=>{const s=qs('s4');
+ if(!s){S.q.s4=1;return['Bem-vindo à Taverna do Javali! Mas os lobos da estrada assustam meus clientes.','Mate 4 lobos nos Campos e a próxima rodada é por minha conta (60 moedas e poções)!']}
+ if(s==1){if(S.kills.lobo>=4){S.q.s4=2;S.gold+=60;S.inv.pocao+=2;gain(15);return['Ouvi os uivos cessarem! Aqui está o prometido, herói.']}return['Lobos derrotados: '+S.kills.lobo+'/4.']}
+ return['Hoje a cerveja é de graça para você!']});
+npc(c,'mer','Mercador Orlando','mer',18,11,()=>{if(S.gold>=15){S.gold-=15;S.inv.pocao++;return['Bem-vindo à loja do Orlando! Uma poção por 15 de ouro. Fechado!','(Você comprou 1 Poção. Use com H.)']}return['Poções custam 15 de ouro. Volte quando tiver moedas, rapaz!']});
+npc(c,'bib','Bibliotecária Sofia','bib',22,6,()=>['Os livros dizem que Drakarion dormia sob a montanha há mil anos, até que a ganância dos homens o acordou.','Dizem que seu sopro de fogo é forte, mas ele fica cansado após investir contra o alvo.']);
+npc(c,'zeca','Zeca, o Andarilho','pes',7,17,()=>['Psiu... ouvi dizer que o gatinho de uma criança sumiu rumo ao sudeste dos Campos.','E que o minério brilhante nasce perto das pedras, a oeste do rio.']);
+MAPS.cidade=c;
+let k=mkMap(20,16,10);fill(k,2,2,16,12,11);fill(k,3,5,3,2,12);fill(k,14,8,3,2,12);fill(k,9,14,2,2,11);
+k.warps.push({x:9,y:15,to:'mundo',tx:11,ty:6},{x:10,y:15,to:'mundo',tx:11,ty:6});
+MAPS.caverna=k;buildInt()}
+const RES=[['men','Moro aqui desde pequeno. A lareira nunca apaga!'],['pad','Cheiro de pão quentinho... só falta o cogumelo!'],['bib','Estes livros contam a lenda de Eldoria.'],['tav','Entre, entre! Sente perto do fogo, herói.'],['fer','Aqui dentro é fresquinho, lá fora o forno é demais.'],['anc','Casa pequena, mas cheia de lembranças.'],['mer','Dizem que guardar uma moeda por casa dá sorte.']];
+function buildInt(){let n=0;for(const nm of ['vila','mundo','cidade'])for(const w of MAPS[nm].warps.filter(w=>w.door)){
+ const key='i_'+nm+'_'+w.hx+'_'+w.hy,i=mkMap(10,8,9);border(i,14);fill(i,0,7,10,1,14);i.t[7][5]=8;
+ fill(i,4,0,2,1,12);fill(i,1,1,2,2,7);fill(i,3,3,4,2,15);fill(i,7,1,2,1,10);fill(i,1,5,1,2,10);
+ i.warps.push({x:5,y:7,to:nm,tx:w.x,ty:w.y+1,door:1});
+ const r=RES[n++%RES.length];npc(i,'r'+n,'Morador',r[0],7,4,()=>[r[1]]);
+ if(n%3==0)i.items.push({k:'moeda',v:8,x:8*16,y:6*16});
+ MAPS[key]=i;NOMES[key]='Casa';w.to=key;w.tx=5;w.ty=6}}
+/* ===== ESTADO ===== */
+const QS=[
+['m1','Principal','O Chamado do Ancião',()=>'Fale com o Rei Aldric em Altaforte (nordeste dos Campos).'],
+['m2','Principal','Prova de Coragem',()=>'Derrote goblins: '+Math.min(S.kills.goblin,5)+'/5 e volte ao Rei.'],
+['m3','Principal','O Covil do Dragão',()=>'Entre na Montanha de Cinzas (noroeste) e mate Drakarion.'],
+['s1','Secundária','Pães e Cogumelos',()=>'Cogumelos para a Lúcia: '+S.inv.cogumelo+'/3'],
+['s2','Secundária','O Gato Mingau',()=>S.flags.gato?'Volte ao Pedro na vila.':'Ache o gatinho nos Campos (sudeste).'],
+['s3','Secundária','Aço para a Espada',()=>'Minérios para o Tomás: '+S.inv.minerio+'/3'],
+['s4','Secundária','Lobos na Estrada',()=>'Lobos para a Greta: '+Math.min(S.kills.lobo,4)+'/4'],
+['s5','Secundária','Lodo no Rio',()=>'Slimes para o Zé: '+Math.min(S.kills.slime,3)+'/3']];
+const WN=['Espada de Madeira','Espada de Madeira','Espada de Ferro','Espada de Aço'],WD=[0,1,2,4];
+const ET={slime:{hp:2,sp:22,dmg:1,xp:3},lobo:{hp:3,sp:48,dmg:2,xp:5},goblin:{hp:4,sp:34,dmg:2,xp:8}};
+let S,P,en=[],pr=[],fts=[],dlg=null,T=0,cam={x:0,y:0};
+/* ===== MENUS ===== */
+const DEF={txt:1,dif:1,vol:2,mus:2,obj:1,nom:1,dmg:1,shk:1,pad:1,ana:1,fps:0};let MN=null,CFG={...DEF},FP=60;
+try{Object.assign(CFG,JSON.parse(localStorage.getItem('eldoria_cfg')||'{}'))}catch(e){}
+const saveCfg=()=>{try{localStorage.setItem('eldoria_cfg',JSON.stringify(CFG))}catch(e){}};
+const INTRO=['Vila Pedraverde, uma manhã de primavera. Você é Aren, um jovem guerreiro de sonhos grandes.','Aproxime-se do velho Ancião Bernardo e aperte E para conversar.'];
+let AC;
+function sfx(f,d,ty,f2){if(!CFG.vol)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),gn=AC.createGain(),t=AC.currentTime;o.type=ty||'square';o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);gn.gain.setValueAtTime([0,.04,.09,.18][CFG.vol],t);gn.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(gn);gn.connect(AC.destination);o.start(t);o.stop(t+d)}catch(e){}}
+/* ===== ONLINE: sala de 5 dígitos (PeerJS, conexão direta entre os jogadores) ===== */
+const OL={},$=i=>document.getElementById(i),olMsg=t=>$('olm').textContent=t;
+$('ol').addEventListener('keydown',e=>e.stopPropagation());
+const olLoad=()=>new Promise((ok,no)=>{if(window.Peer)return ok();const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';sc.onload=ok;sc.onerror=()=>no(Error('sem internet'));document.head.appendChild(sc)});
+function olConn(c){OL.ch=c;c.on('open',()=>{OL.on=1;olMsg('Conectado! Feche e comece o jogo.');setTimeout(()=>$('ol').style.display='none',900)});c.on('data',d=>OL.r=d);c.on('close',()=>{OL.on=0;OL.r=null;olMsg('Conexão perdida.')})}
+const olOpen=()=>{$('ol').style.display='block'};
+$('olx').onclick=()=>$('ol').style.display='none';
+$('olh').onclick=async()=>{try{olMsg('Criando sala...');await olLoad();const id=String(10000+Math.random()*90000|0);OL.pe&&OL.pe.destroy();const pe=OL.pe=new Peer('eldoria-'+id);
+ pe.on('open',()=>{$('olo').textContent=id;olMsg('Sala criada! Passe este código ao amigo e aguarde.')});pe.on('connection',olConn);
+ pe.on('error',e=>olMsg(e.type=='unavailable-id'?'Código em uso, toque em Criar sala de novo.':'Erro: '+e.type))}catch(e){olMsg('Erro: '+e.message)}};
+$('ola').onclick=async()=>{try{const id=$('oli').value.trim();if(id.length!=5)return olMsg('Digite os 5 dígitos.');olMsg('Conectando...');await olLoad();OL.pe&&OL.pe.destroy();const pe=OL.pe=new Peer();
+ pe.on('open',()=>olConn(pe.connect('eldoria-'+id)));pe.on('error',e=>olMsg(e.type=='peer-unavailable'?'Sala não encontrada.':'Erro: '+e.type))}catch(e){olMsg('Erro: '+e.message)}};
+function olTick(dt){if(!OL.on||!OL.ch||!OL.ch.open||S.st!='play')return;OL.t=(OL.t||0)+dt;if(OL.t>.1){OL.t=0;OL.ch.send({m:S.map,x:P.x,y:P.y,d:P.d,v:P.mv>0?1+((T*8)&1):0})}}
+/* ===== MÚSICA: motivo de Eldoria (D–A–D–F#) reaparece em cada região ===== */
+const MU={s:0,q:0},NT={C:0,D:2,E:4,F:5,G:7,A:9,B:11};
+const LA='D5/2 A4/1 D5/1 F#5/3 E5/1 D5/2 B4/2 A4/4 G4/2 B4/1 D5/1 G5/3 F#5/1 E5/2 C#5/2 A4/4 F#5/2 A5/1 F#5/1 D5/2 F#5/2 E5/2 G5/1 E5/1 B4/4 A4/2 C#5/1 E5/1 A5/3 G5/1 D5/6 r/2';
+const CM=[[0,1],[9,0],[5,1],[7,1],[0,1],[2,0],[7,1],[0,1]],CN=[[0,0],[8,1],[5,0],[7,1],[0,0],[8,1],[5,0],[7,1]];
+const TK={tit:{bpm:84,tr:0,L:LA,C:CM,lw:'triangle',lv:.2,aw:'sine',av:.06,pad:1},
+vil:{bpm:96,tr:-5,L:LA,C:CM,lw:'triangle',lv:.17,aw:'sine',av:.07},
+mun:{bpm:132,tr:-2,L:LA,C:CM,lw:'square',lv:.07,aw:'triangle',av:.06,bs:2},
+cid:{bpm:100,tr:5,L:LA,C:CM,lw:'sawtooth',lv:.05,aw:'sine',av:.05,pad:1},
+casa:{bpm:76,tr:3,L:LA,C:CM,lw:'sine',lv:.2,aw:'sine',av:.05,ad:2},
+cav:{bpm:66,tr:0,L:'D4/2 A3/1 D4/1 F4/3 E4/1 D4/2 Bb3/2 A3/4 G3/2 Bb3/1 D4/1 G4/3 F4/1 E4/2 C#4/2 A3/4 r/32',C:CN,lw:'sine',lv:.2,aw:'triangle',av:.025,ad:4,pad:1},
+boss:{bpm:164,tr:0,L:'D5/1 D5/1 A4/1 D5/1 F5/2 E5/1 D5/1 D5/1 D5/1 Bb4/1 D5/1 A4/4 G4/1 G4/1 Bb4/1 D5/1 G5/2 F5/1 E5/1 C#5/1 E5/1 A5/2 G5/1 F5/1 E5/1 C#5/1 A5/2 F5/2 D5/2 F5/2 F5/2 D5/2 Bb4/4 G5/2 D5/2 Bb4/2 D5/2 E5/2 A5/2 C#5/4',C:CN,lw:'sawtooth',lv:.06,aw:'square',av:.03,bs:2}};
+function mInit(){if(MU.bus||!CFG.mus)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();const m=AC.createGain(),f=AC.createBiquadFilter(),d=AC.createDelay(),fb=AC.createGain(),wt=AC.createGain();f.type='lowpass';f.frequency.value=3200;d.delayTime.value=.28;fb.gain.value=.32;wt.gain.value=.28;m.connect(f);f.connect(AC.destination);f.connect(d);d.connect(fb);fb.connect(d);d.connect(wt);wt.connect(AC.destination);MU.bus=m}catch(e){}}
+['pointerdown','keydown'].forEach(e=>addEventListener(e,mInit));
+function nt(m,t,d,ty,v,a){const o=AC.createOscillator(),g2=AC.createGain();o.type=ty;o.frequency.value=440*2**((m-69)/12);g2.gain.setValueAtTime(0,t);g2.gain.linearRampToValueAtTime(v,t+(a||.01));g2.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g2);g2.connect(MU.bus);o.start(t);o.stop(t+d+.05)}
+function prep(t){t.P=Array(64).fill(null);let i=0;for(const w of t.L.split(' ')){const[a,d]=w.split('/'),r=a[0]=='r';if(!r&&i<64)t.P[i]=[NT[a[0]]+(a[1]=='#'?1:a[1]=='b'?-1:0)+12*(+a.slice(-1)+1)+t.tr,+d||1];i+=+d||1}}
+const trk=()=>S.st=='title'||S.win?'tit':S.st=='over'?null:S.map=='caverna'?(en.some(e=>e.type=='dragon')?'boss':'cav'):S.map.startsWith('i_')?'casa':{vila:'vil',mundo:'mun',cidade:'cid'}[S.map];
+function mTick(){if(!MU.bus||!CFG.mus||!AC)return;if(AC.state=='suspended')AC.resume();
+ MU.bus.gain.setTargetAtTime([0,.25,.45,.7][CFG.mus],AC.currentTime,.1);
+ const k=trk();if(k!=MU.k){MU.k=k;MU.q=AC.currentTime+.1;MU.s=0}
+ const t=TK[k];if(!t)return;if(!t.P)prep(t);if(MU.q<AC.currentTime-.2)MU.q=AC.currentTime+.05;
+ const sd=60/t.bpm/2;
+ while(MU.q<AC.currentTime+.3){const s=MU.s,q=MU.q,bar=(s>>3)&7,st=s&7,[pc,mj]=t.C[bar],R=50+t.tr+pc,ch=[0,mj?4:3,7,12],l=t.P[s&63];
+  if(l){nt(l[0],q,l[1]*sd*.95,t.lw,t.lv,.01);if((s>>6)&1)nt(l[0]-12,q,l[1]*sd*.9,'sine',t.lv*.8,.02)}
+  if(!(st%(t.ad||1)))nt(R+ch[[0,1,2,3,2,1,2,1][st]],q,sd*1.6,t.aw,t.av,.01);
+  if(t.bs==2||st%2==0)nt(R-12+(t.bs==2?(st&1?12:0):st%4==2?7:0),q,sd*1.8,'triangle',.2,.01);
+  if(t.pad&&!st)ch.slice(0,3).forEach(c=>nt(R+c,q,sd*8,'sine',.035,.4));
+  MU.s++;MU.q+=sd}}
+const yn=v=>v?'Sim':'Não',applyPad=()=>{document.body.classList.toggle('nopad',!CFG.pad);document.body.classList.toggle('ana',!!CFG.ana)};
+const fs=()=>{try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}catch(e){}};
+const CO=[['Velocidade do texto',()=>['Lenta','Normal','Rápida'][CFG.txt],()=>CFG.txt=(CFG.txt+1)%3],
+['Dificuldade',()=>['Fácil','Normal','Difícil'][CFG.dif],()=>CFG.dif=(CFG.dif+1)%3],
+['Efeitos sonoros',()=>['Desligado','Baixo','Médio','Alto'][CFG.vol],()=>{CFG.vol=(CFG.vol+1)%4;sfx(660,.08)}],
+['Música',()=>['Desligada','Baixa','Média','Alta'][CFG.mus],()=>{CFG.mus=(CFG.mus+1)%4;mInit()}],
+['Objetivo na tela',()=>yn(CFG.obj),()=>CFG.obj^=1],
+['Nomes dos NPCs',()=>yn(CFG.nom),()=>CFG.nom^=1],
+['Números de dano',()=>yn(CFG.dmg),()=>CFG.dmg^=1],
+['Tremor de tela',()=>yn(CFG.shk),()=>CFG.shk^=1],
+['Botões de toque',()=>yn(CFG.pad),()=>{CFG.pad^=1;applyPad()}],
+['Controle analógico',()=>yn(CFG.ana),()=>{CFG.ana^=1;applyPad()}],
+['Mostrar FPS',()=>yn(CFG.fps),()=>CFG.fps^=1],
+['Tela cheia',()=>yn(document.fullscreenElement),fs],
+['Restaurar padrões',()=>'',()=>{Object.assign(CFG,DEF);applyPad()}]];
+const mItems=()=>MN.k=='main'?['Novo Jogo','Configurações','Jogar Online']:MN.k=='pause'?['Continuar','Configurações','Sair']:CO.map(o=>{const v=o[1]();return o[0]+(v?': '+v:'')}).concat('Voltar');
+const mS=()=>MN.k=='cfg'?16:22,mY=n=>VH/2-n*mS()/2+12,mW=()=>MN.k=='cfg'?236:150;
+function mHit(e){const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)*VW/r.width,y=(e.clientY-r.top)*VH/r.height,n=mItems().length,sp=mS(),h=sp-4;
+ for(let i=0;i<n;i++){const by=mY(n)+i*sp;if(x>16&&x<16+mW()&&y>by-h+6&&y<by+6)return i}return -1}
+function pick(i){const k=MN.k;sfx(660,.06);
+ if(k=='main'){if(i==0){MN=null;newS();S.st='play';go('vila',10,9);say(INTRO,'Narrador')}else if(i==1)MN={k:'cfg',sel:0,back:'main'};else olOpen()}
+ else if(k=='pause'){if(i==0)MN=null;else if(i==1)MN={k:'cfg',sel:0,back:'pause'};else{dlg=null;en=[];pr=[];fts=[];newS();MN={k:'main',sel:0}}}
+ else if(i==CO.length)MN={k:MN.back,sel:1};
+ else{CO[i][2]();saveCfg()}}
+function menuUpd(){const n=mItems().length,J=JP;
+ if(J.ArrowDown||J.KeyS){MN.sel=(MN.sel+1)%n;sfx(440,.03)}if(J.ArrowUp||J.KeyW){MN.sel=(MN.sel+n-1)%n;sfx(440,.03)}
+ if(J.Escape){if(MN.k=='cfg')MN={k:MN.back,sel:1};else if(MN.k=='pause')MN=null;return}
+ if(J.Enter||J.Space||J.KeyE)pick(MN.sel)}
+function newS(){S={st:'title',map:'vila',hp:10,mhp:10,lvl:1,xp:0,gold:0,wpn:1,inv:{cogumelo:0,minerio:0,pocao:1},kills:{goblin:0,lobo:0,slime:0},q:{},flags:{},ban:0,zone:'',log:0,win:0};
+P={x:0,y:0,d:0,at:0,inv:0,wc:0,kb:0,kx:0,ky:0,mv:0}}
+const dmg=()=>WD[S.wpn]+(S.lvl>>1);
+const fl=(x,y,s,c)=>{if(!CFG.dmg&&s[0]=='-')return;fts.push({x,y,s,c,t:1})};
+const say=(l,who,cb)=>{dlg={l,i:0,c:0,who,cb}};
+function gain(n){S.xp+=n;while(S.xp>=S.lvl*12){S.xp-=S.lvl*12;S.lvl++;S.mhp+=2;S.hp=S.mhp;sfx(523,.3,'triangle',1046);fl(P.x,P.y-8,'NÍVEL '+S.lvl+'!','#7CFC00')}}
+function go(name,tx,ty){S.map=name;P.x=tx*16;P.y=ty*16;P.wc=.5;en=[];pr=[];
+ if(name=='mundo')for(const [t,n] of [['goblin',7],['lobo',6],['slime',5]])for(let i=0;i<n;i++){let x,y,q=0;do{x=2+Math.random()*40|0;y=2+Math.random()*22|0;q++}while(q<60&&(MAPS.mundo.t[y][x]>1||Math.abs(x-tx)+Math.abs(y-ty)<8||(x>=24&&y>=14&&x<43)));
+  const d=ET[t];en.push({type:t,x:x*16,y:y*16,hp:d.hp,sp:d.sp,dmg:d.dmg,xp:d.xp,hurt:0,af:Math.random(),wt:0,wx:0,wy:0,kb:0,kx:0,ky:0,d:0,fl:0})}
+ if(name=='caverna'){if(!S.flags.dragao){en.push({type:'dragon',x:144,y:48,hp:40,mhp:40,hurt:0,t:0,af:0,mode:'idle',sh:2,cd:6,vx:0,vy:0,ct:0});say(['Um calor sufocante... o rugido de Drakarion faz o chão tremer!','Esquive das bolas de fogo e golpeie quando ele se aproximar!'],'Narrador')}}}
+/* ===== LÓGICA ===== */
+const solid=(m,px,py)=>{const tx=px>>4,ty=py>>4;return tx<0||ty<0||tx>=m.w||ty>=m.h||SO.has(m.t[ty][tx])&&!(m.t[ty][tx]==8&&m.warps.some(w=>w.door&&w.x==tx&&w.y==ty))};
+const free=(m,x,y,w,h)=>!(solid(m,x,y)||solid(m,x+w-1,y)||solid(m,x,y+h-1)||solid(m,x+w-1,y+h-1));
+function mvE(e,dx,dy,pl){const m=MAPS[S.map],nb=(x,y)=>pl&&m.npcs.some(n=>Math.abs(x-n.x)<12&&Math.abs(y-n.y)<9);
+ if(free(m,e.x+dx+3,e.y+8,10,7)&&!nb(e.x+dx,e.y))e.x+=dx;if(free(m,e.x+3,e.y+dy+8,10,7)&&!nb(e.x,e.y+dy))e.y+=dy}
+function hurtP(n,s){n=Math.max(1,Math.round(n*[.5,1,1.5][CFG.dif]));S.hp-=n;P.inv=1;P.shake=.25;sfx(150,.2,'sawtooth',60);fl(P.x,P.y-4,'-'+n,'#ff5555');if(s){const a=Math.atan2(P.y-(s.y||P.y-1),P.x-(s.x||P.x));P.kx=Math.cos(a)*110;P.ky=Math.sin(a)*110;P.kb=.12}
+ if(S.hp<=0){S.hp=0;S.st='over'}}
+function attack(){sfx(300,.1,'sawtooth',120);P.at=.25;const d=P.d,r=[[P.x-2,P.y+8,20,18],[P.x-2,P.y-10,20,18],[P.x-12,P.y,18,18],[P.x+10,P.y,18,18]][d];P.hr=r;
+ for(const e of en.slice()){const b=e.type=='dragon'?[e.x+4,e.y+4,24,24]:[e.x+2,e.y+2,12,12];
+  if(r[0]<b[0]+b[2]&&r[0]+r[2]>b[0]&&r[1]<b[1]+b[3]&&r[1]+r[3]>b[1])hit(e)}}
+function hit(e){sfx(180,.1,'square',90);const n=dmg();e.hp-=n;e.hurt=.25;fl(e.x+8,e.y,'-'+n,'#ffd43b');
+ if(e.type!='dragon'){const a=Math.atan2(e.y-P.y,e.x-P.x);e.kx=Math.cos(a)*120;e.ky=Math.sin(a)*120;e.kb=.15}
+ if(e.hp<=0)die(e)}
+function die(e){en=en.filter(x=>x!==e);const m=MAPS[S.map];
+ if(e.type=='dragon'){S.flags.dragao=1;S.q.m3=2;pr=[];gain(100);
+  say(['Drakarion solta um último rugido e desaba, em silêncio, sobre o chão de cinzas.','A ameaça acabou. O jovem guerreiro que acordou numa vila pequena agora é lenda em toda Eldoria!'],'Narrador',()=>{S.win=1});return}
+ S.kills[e.type]++;gain(e.xp);
+ if(Math.random()<.65)m.items.push({k:'moeda',v:1+(Math.random()*4|0),x:e.x,y:e.y});
+ if(Math.random()<.12)m.items.push({k:'pocao',x:e.x+4,y:e.y})}
+function dragonAI(e,dt){e.hurt-=dt;e.af+=dt;const cx=e.x+16,cy=e.y+16;
+ if(e.mode=='charge'){e.x+=e.vx*dt;e.y+=e.vy*dt;e.ct-=dt;if(e.ct<=0)e.mode='idle'}
+ else{e.x+=Math.sign(P.x-e.x)*16*dt;e.sh-=dt;
+  if(e.sh<=0){const f=e.hp<20;e.sh=f?1.3:2;sfx(200,.18,'sawtooth',90);const a0=Math.atan2(P.y+8-cy,P.x+8-cx),n=f?5:3;for(let i=0;i<n;i++){const a=a0+(i-(n-1)/2)*.28;pr.push({x:cx,y:cy,vx:Math.cos(a)*85,vy:Math.sin(a)*85,l:4})}}
+  e.cd-=dt;if(e.cd<=0){e.cd=7;e.mode='charge';e.ct=.7;const a=Math.atan2(P.y-e.y,P.x-e.x);e.vx=Math.cos(a)*150;e.vy=Math.sin(a)*150}}
+ e.x=cl(e.x,32,256);e.y=cl(e.y,32,176);
+ if(Math.abs(P.x+8-cx)<18&&Math.abs(P.y+8-cy)<18&&P.inv<=0)hurtP(3,{x:cx-8,y:cy-8})}
+function update(dt){T+=dt;const J=JP,m=MAPS[S.map];
+ if(MN){menuUpd();return}
+ if(S.st=='title')return
+ if(S.st=='over'){if(J.Enter){S.gold=S.gold*.9|0;S.hp=S.mhp;S.st='play';go('vila',10,9)}return}
+ if(S.win==1&&!dlg){if(J.Enter||J.KeyE)S.win=2;return}
+ for(let i=fts.length;i--;){fts[i].t-=dt;fts[i].y-=12*dt;if(fts[i].t<=0)fts.splice(i,1)}
+ if(dlg){const L=dlg.l[dlg.i];dlg.c=Math.min(L.length,dlg.c+dt*[30,60,140][CFG.txt]);
+  if(J.KeyE||J.Enter||J.Space){sfx(500,.04);if(dlg.c<L.length)dlg.c=L.length;else{dlg.i++;dlg.c=0;if(dlg.i>=dlg.l.length){const cb=dlg.cb;dlg=null;cb&&cb()}}}return}
+ if(J.Escape||J.KeyP){if(S.log)S.log=0;else MN={k:'pause',sel:0};return}
+ if(J.KeyQ)S.log=!S.log;if(S.log)return;
+ let ix=(K.ArrowRight||K.KeyD?1:0)-(K.ArrowLeft||K.KeyA?1:0),iy=(K.ArrowDown||K.KeyS?1:0)-(K.ArrowUp||K.KeyW?1:0);
+ if(CFG.ana){const ax=AX||GX,ay=AY||GY;if(ax||ay){ix=ax;iy=ay}}
+ P.at-=dt;P.inv-=dt;P.wc-=dt;P.shake-=dt;
+ if(P.kb>0){P.kb-=dt;mvE(P,P.kx*dt,P.ky*dt,1)}
+ else if(ix||iy){const l=Math.hypot(ix,iy),sp=62*dt*Math.min(1,l);mvE(P,ix/l*sp,iy/l*sp,1);P.mv+=dt;if(Math.abs(ix)>=Math.abs(iy)||!iy)P.d=ix<0?2:3;if(!ix||Math.abs(iy)>Math.abs(ix))P.d=iy<0?1:0}else P.mv=0;
+ if(J.Space||J.KeyJ){if(P.at<=0)attack()}
+ if(J.KeyH&&S.inv.pocao>0&&S.hp<S.mhp){S.inv.pocao--;sfx(700,.15,'sine',1000);S.hp=Math.min(S.mhp,S.hp+6);fl(P.x,P.y-6,'+6','#7CFC00')}
+ if(J.KeyE||J.Enter){let b=null,bd=24;for(const n of m.npcs){const d=Math.hypot(n.x-P.x,n.y-P.y);if(d<bd){bd=d;b=n}}
+  if(b){const a=Math.abs(P.x-b.x)>Math.abs(P.y-b.y);b.d=a?(P.x<b.x?2:3):(P.y<b.y?1:0);say(b.talk(),b.nm)}}
+ for(const e of en.slice()){
+  if(e.type=='dragon'){dragonAI(e,dt);continue}
+  e.hurt-=dt;e.af+=dt;const ex=P.x-e.x,ey=P.y-e.y,ds=Math.hypot(ex,ey)||1;let vx=0,vy=0;
+  if(e.kb>0){vx=e.kx;vy=e.ky;e.kb-=dt}
+  else if(ds<90){vx=ex/ds*e.sp;vy=ey/ds*e.sp}
+  else{e.wt-=dt;if(e.wt<0){e.wt=1+Math.random()*2;e.wx=(Math.random()-.5)*e.sp*1.5;e.wy=(Math.random()-.5)*e.sp*1.5}vx=e.wx;vy=e.wy}
+  mvE(e,vx*dt,vy*dt);e.fl=vx<0;e.d=Math.abs(vx)>Math.abs(vy)?(vx<0?2:3):(vy<0?1:0);
+  if(ds<12&&P.inv<=0)hurtP(e.dmg,e)}
+ for(const p of pr.slice()){p.x+=p.vx*dt;p.y+=p.vy*dt;p.l-=dt;
+  if(p.l<=0||solid(m,p.x,p.y))pr=pr.filter(q=>q!==p);
+  else if(Math.abs(p.x-P.x-8)<7&&Math.abs(p.y-P.y-9)<8&&P.inv<=0){pr=pr.filter(q=>q!==p);hurtP(2,p)}}
+ m.items=m.items.filter(it=>{if(Math.abs(it.x-P.x)<12&&Math.abs(it.y-P.y)<12){sfx(880,.08,'triangle',1320);
+  if(it.k=='moeda'){S.gold+=it.v;fl(it.x,it.y,'+'+it.v+' ouro','#f2c94c')}
+  else if(it.k=='gato'){S.flags.gato=1;fl(it.x,it.y,'Achou o Mingau!','#f0a24a')}
+  else{S.inv[it.k]++;fl(it.x,it.y,'+1 '+it.k.replace('minerio','minério').replace('pocao','poção'),'#fff')}return false}return true});
+ const tx=(P.x+8)>>4,ty=(P.y+12)>>4;
+ if(P.wc<=0)for(const w of m.warps)if(w.x==tx&&w.y==ty){
+  if(w.need&&!S.flags[w.need]){P.wc=1.5;P.y+=10;say(['Um selo mágico bloqueia a entrada da montanha. Só quem tem a chave do Rei pode passar.'],'Selo')}else go(w.to,w.tx,w.ty);break}
+ const z=S.map=='mundo'&&tx>=24&&ty>=14?'rio':S.map;if(z!=S.zone){S.zone=z;S.ban=2.5}S.ban-=dt}
+/* ===== DESENHO ===== */
+const txt=(s,x,y,c,al)=>{g.textAlign=al||'left';g.fillStyle='#000';g.fillText(s,x+1,y+1);g.fillStyle=c||'#fff';g.fillText(s,x,y)};
+const heart=(x,y,f)=>{g.fillStyle=f;g.fillRect(x+1,y,2,1);g.fillRect(x+4,y,2,1);g.fillRect(x,y+1,7,2);g.fillRect(x+1,y+3,5,1);g.fillRect(x+2,y+4,3,1);g.fillRect(x+3,y+5,1,1)};
+function wrap(s,w){const o=[];let l='';for(const p of s.split(' ')){if(g.measureText(l+p).width>w&&l){o.push(l.trim());l=''}l+=p+' '}o.push(l.trim());return o}
+const pers=(pal,x,y,d,f)=>g.drawImage(SH[pal],f*16,d*16,16,16,(x-cam.x)|0,(y-cam.y)|0,16,16);
+function drawEn(e){const x=(e.x-cam.x)|0,y=(e.y-cam.y)|0;g.globalAlpha=e.hurt>0?.5:1;
+ if(e.type=='slime')g.drawImage(SL,(Math.floor(e.af*4)&1)*16,0,16,16,x,y,16,16);
+ else if(e.type=='lobo'){g.save();if(e.fl){g.translate(x+16,y);g.scale(-1,1);g.drawImage(WF,(Math.floor(e.af*8)&1)*16,0,16,16,0,0,16,16)}else g.drawImage(WF,(Math.floor(e.af*8)&1)*16,0,16,16,x,y,16,16);g.restore()}
+ else g.drawImage(SH.gob,(1+(Math.floor(e.af*6)&1))*16,e.d*16,16,16,x,y,16,16);
+ g.globalAlpha=1}
+function draw(){
+ g.fillStyle='#000';g.fillRect(0,0,VW,VH);g.font='bold 8px monospace';g.textBaseline='alphabetic';
+ if(S.st=='title'){drawBg();drawMenu();return}
+ const m=MAPS[S.map];
+ cam.x=m.w*16<VW?-(VW-m.w*16)/2|0:cl(P.x+8-VW/2,0,m.w*16-VW)|0;cam.y=m.h*16<VH?-(VH-m.h*16)/2|0:cl(P.y+8-VH/2,0,m.h*16-VH)|0;
+ if(P.shake>0&&CFG.shk){cam.x+=Math.random()*5-2|0;cam.y+=Math.random()*5-2|0}
+ const x0=Math.max(0,cam.x>>4),x1=Math.min(m.w-1,(cam.x+VW)>>4),y0=Math.max(0,cam.y>>4),y1=Math.min(m.h-1,(cam.y+VH)>>4);
+ for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){let t=m.t[y][x];if(t==3)t=3+((T*2)&1);g.drawImage(TL,t*16,0,16,16,x*16-cam.x,y*16-cam.y,16,16)}
+ for(const it of m.items)g.drawImage(IT,IK[it.k]*16,0,16,16,(it.x-cam.x)|0,(it.y-cam.y+Math.sin(T*4+it.x))|0,16,16);
+ const D=[];
+ m.npcs.forEach(n=>D.push([n.y,()=>{pers(n.pal,n.x,n.y,n.d,0);if(CFG.nom&&Math.hypot(n.x-P.x,n.y-P.y)<30)txt(n.nm,n.x-cam.x+8,n.y-cam.y-2,'#ffe27a','center')}]));
+ en.filter(e=>e.type!='dragon').forEach(e=>D.push([e.y,()=>drawEn(e)]));
+ if(OL.on&&OL.r&&OL.r.m==S.map){const r=OL.r;if(OL.dm!=S.map||OL.dx==null){OL.dx=r.x;OL.dy=r.y;OL.dm=S.map}OL.dx+=(r.x-OL.dx)*.3;OL.dy+=(r.y-OL.dy)*.3;
+  D.push([OL.dy,()=>{g.globalAlpha=.85;pers('hero',OL.dx,OL.dy,r.d,r.v);g.globalAlpha=1;txt('Amigo',OL.dx-cam.x+8,OL.dy-cam.y-2,'#7ad7ff','center')}])}else OL.dm=null;
+ D.push([P.y,()=>{if(P.inv>0&&(T*20&1))return;pers('hero',P.x,P.y,P.d,P.mv>0?1+((T*8)&1):0);
+  if(P.at>0&&P.hr){const r=P.hr;g.fillStyle='rgba(255,255,255,.35)';g.fillRect(r[0]-cam.x,r[1]-cam.y,r[2],r[3]);g.fillStyle='#dfe6ee';
+   const bx=P.x-cam.x,by=P.y-cam.y;[[bx+7,by+14,2,10],[bx+7,by-8,2,10],[bx-8,by+8,10,2],[bx+14,by+8,10,2]].forEach((b,i)=>{if(i==P.d)g.fillRect(...b)})}}]);
+ D.sort((a,b)=>a[0]-b[0]).forEach(d=>d[1]());
+ for(const e of en)if(e.type=='dragon'){g.globalAlpha=e.hurt>0?.5:1;g.drawImage(DR,(Math.floor(e.af*4)&1)*32,0,32,32,(e.x-cam.x)|0,(e.y-cam.y)|0,32,32);g.globalAlpha=1;
+  R_(g,60,8,200,6,'#400');R_(g,60,8,200*Math.max(0,e.hp)/e.mhp,6,'#e03131');txt('Drakarion, o Devorador',160,22,'#fff','center')}
+ for(const p of pr){const x=p.x-cam.x,y=p.y-cam.y;R_(g,x-3,y-3,6,6,'#ff922b');R_(g,x-1,y-1,2,2,'#ffe066')}
+ for(const f of fts)txt(f.s,f.x-cam.x+8,f.y-cam.y,f.c,'center');
+ // HUD
+ for(let i=0;i<S.mhp/2;i++)heart(4+i*9,4,S.hp>=2*i+2?'#e03131':S.hp==2*i+1?'#ff9a8b':'#3a2030');
+ const hy=14+(S.mhp>20?9:0);txt('Nv '+S.lvl+'  Ouro '+S.gold+'  Poções '+S.inv.pocao+'  '+WN[S.wpn],4,hy+6,'#fff');
+ R_(g,4,hy+9,40,3,'#222');R_(g,4,hy+9,40*S.xp/(S.lvl*12),3,'#4dabf7');
+ if(CFG.obj&&!dlg&&!S.log){let o=!qs('m1')?'Fale com o Ancião Bernardo na vila.':qs('m1')==1?QS[0][3]():qs('m2')==1?QS[1][3]():qs('m3')==1?QS[2][3]():'';if(o)txt('◆ '+o,4,VH-6,'#ffe27a')}
+ if(S.ban>0){g.globalAlpha=Math.min(1,S.ban);txt(NOMES[S.zone],160,40,'#fff','center');g.globalAlpha=1}
+ if(dlg){g.fillStyle='rgba(10,8,25,.92)';g.fillRect(8,VH-72,304,66);g.strokeStyle='#f2c94c';g.strokeRect(8.5,VH-71.5,303,65);
+  txt(dlg.who||'',16,VH-60,'#f2c94c');let n=dlg.c|0,y=VH-48;for(const l of wrap(dlg.l[dlg.i],288)){if(n<=0)break;txt(l.slice(0,n),16,y,'#fff');n-=l.length+1;y+=10}
+  if(dlg.c>=dlg.l[dlg.i].length&&(T*3&1))txt('▼',300,VH-10,'#f2c94c')}
+ if(S.log){g.fillStyle='rgba(8,6,20,.94)';g.fillRect(10,8,300,224);txt('DIÁRIO DE MISSÕES  (Q fecha)',160,22,'#f2c94c','center');let y=38,sec='';
+  for(const [id,tp,nm,ob] of QS){const s=qs(id);if(!s)continue;if(tp!=sec){sec=tp;txt('— '+tp+'s —',18,y,'#9bd','left');y+=11}
+   txt((s==2?'[x] ':'[ ] ')+nm,18,y,s==2?'#7CFC00':'#fff');y+=10;if(s==1){for(const l of wrap(ob(),270)){txt(l,28,y,'#bbb');y+=10}}y+=3}
+  if(y==38)txt('Nenhuma missão ainda. Converse com os moradores!',160,60,'#bbb','center')}
+ if(S.st=='over'){g.fillStyle='rgba(0,0,0,.8)';g.fillRect(0,0,VW,VH);txt('Você caiu em combate...',160,110,'#e03131','center');txt('ENTER para renascer na vila (perde 10% do ouro)',160,130,'#fff','center')}
+ if(S.win==1&&!dlg){g.fillStyle='rgba(0,0,0,.85)';g.fillRect(0,0,VW,VH);txt('F I M',160,90,'#f2c94c','center');txt('Aren, o Matador de Dragões',160,112,'#fff','center');
+  txt('Nível '+S.lvl+' · '+S.gold+' de ouro',160,130,'#ddd','center');txt('Obrigado por jogar! ENTER para continuar explorando.',160,160,'#aaa','center')}
+ if(MN){g.fillStyle='rgba(5,4,15,.6)';g.fillRect(0,0,VW,VH);drawMenu()}}
+/* ===== FUNDO DINÂMICO DO MENU E DESENHO DOS BOTÕES ===== */
+const SC=[['mundo',0,.2,1,.8],['cidade',0,0,1,1],['mundo',1,.05,.1,.75],['vila',1,0,0,1]],SD=12;
+function drawBg(){const s=SC[(T/SD|0)%SC.length],t=T%SD/SD,e=t*t*(3-2*t),m=MAPS[s[0]];
+ cam.x=m.w*16<=VW?-(VW-m.w*16)/2|0:((m.w*16-VW)*(s[1]+(s[3]-s[1])*e))|0;
+ cam.y=m.h*16<=VH?-(VH-m.h*16)/2|0:((m.h*16-VH)*(s[2]+(s[4]-s[2])*e))|0;
+ const x0=Math.max(0,cam.x>>4),x1=Math.min(m.w-1,(cam.x+VW)>>4),y0=Math.max(0,cam.y>>4),y1=Math.min(m.h-1,(cam.y+VH)>>4);
+ for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){let q=m.t[y][x];if(q==3)q=3+((T*2)&1);g.drawImage(TL,q*16,0,16,16,x*16-cam.x,y*16-cam.y,16,16)}
+ m.npcs.forEach(n=>pers(n.pal,n.x,n.y,n.d,0));
+ const gr=g.createLinearGradient(0,0,VW*.7,0);gr.addColorStop(0,'rgba(8,6,20,.92)');gr.addColorStop(1,'rgba(8,6,20,0)');g.fillStyle=gr;g.fillRect(0,0,VW,VH);
+ g.fillStyle='rgba(0,0,0,'+Math.max(0,1-Math.min(t,1-t)*SD)+')';g.fillRect(0,0,VW,VH)}
+function drawMenu(){const it=mItems(),n=it.length,y0=mY(n),w=mW();g.textAlign='left';
+ if(MN.k=='main'){g.font='bold 20px monospace';txt('LENDA DE',16,y0-52,'#f2c94c');txt('ELDORIA',16,y0-30,'#f2c94c');g.font='bold 8px monospace'}
+ else txt(MN.k=='pause'?'PAUSA':'CONFIGURAÇÕES',16,y0-(MN.k=='cfg'?16:24),'#f2c94c');
+ const sp=mS(),h=sp-4;it.forEach((s,i)=>{const y=y0+i*sp,sel=i==MN.sel,tp=y-h+6;g.fillStyle=sel?'#3a2d6b':'rgba(15,12,35,.75)';g.fillRect(16,tp,w,h);g.strokeStyle=sel?'#f2c94c':'#554b7a';g.strokeRect(16.5,tp+.5,w-1,h-1);txt((sel?'▶ ':'  ')+s,24,y,sel?'#fff':'#bbb')});
+ if(MN.k=='main'){txt('WASD/Setas mover · Espaço atacar · E falar',16,VH-18,'#8a82aa');txt('Q missões · H poção · Esc menu',16,VH-8,'#8a82aa')}
+ else txt('Setas: navegar · Enter: escolher · Esc: voltar',16,VH-8,'#8a82aa')}
+/* ===== ENTRADA E LOOP ===== */
+const K={},JP={};
+let AX=0,AY=0,GX=0,GY=0;
+const joy=document.getElementById('joy'),kn=joy.firstElementChild;
+function joyMove(e){const r=joy.getBoundingClientRect();let dx=(e.clientX-r.left-r.width/2)/(r.width/2),dy=(e.clientY-r.top-r.height/2)/(r.height/2),l=Math.hypot(dx,dy);
+ if(l>1){dx/=l;dy/=l;l=1}AX=l<.15?0:dx;AY=l<.15?0:dy;kn.style.transform='translate('+dx*35+'px,'+dy*35+'px)'}
+joy.addEventListener('pointerdown',e=>{e.preventDefault();joy.setPointerCapture(e.pointerId);joyMove(e)});
+joy.addEventListener('pointermove',e=>{if(joy.hasPointerCapture(e.pointerId))joyMove(e)});
+['pointerup','pointercancel'].forEach(n=>joy.addEventListener(n,()=>{AX=AY=0;kn.style.transform=''}));
+const GB=[[0,'KeyE'],[1,'Space'],[2,'Space'],[3,'KeyH'],[8,'KeyQ'],[9,'Escape'],[12,'ArrowUp'],[13,'ArrowDown'],[14,'ArrowLeft'],[15,'ArrowRight']],GS={};
+function pollPad(){const gp=[...(navigator.getGamepads?navigator.getGamepads():[])].find(x=>x);GX=GY=0;if(!gp)return;
+ const a=v=>Math.abs(v)>.2?v:0;GX=a(gp.axes[0]);GY=a(gp.axes[1]);
+ for(const [i,c] of GB){const v=!!(gp.buttons[i]&&gp.buttons[i].pressed);if(v!=!!GS[i]){GS[i]=v;setK(c,v?1:0)}}}
+const setK=(c,v)=>{if(v&&!K[c])JP[c]=1;K[c]=v};
+addEventListener('keydown',e=>{setK(e.code,1);if(e.code.startsWith('Arrow')||e.code=='Space')e.preventDefault()});
+addEventListener('keyup',e=>setK(e.code,0));
+document.querySelectorAll('b[data-k]').forEach(b=>{const c=b.dataset.k;b.addEventListener('pointerdown',e=>{e.preventDefault();setK(c,1)});['pointerup','pointerleave','pointercancel'].forEach(t=>b.addEventListener(t,()=>setK(c,0)))});
+cv.addEventListener('pointerdown',e=>{if(MN){const i=mHit(e);if(i>=0){MN.sel=i;pick(i)}return}if(S.st!='play'||S.win==1)JP.Enter=1});
+cv.addEventListener('pointermove',e=>{if(MN&&e.pointerType=='mouse'){const i=mHit(e);if(i>=0)MN.sel=i}});
+newS();MN={k:'main',sel:0};applyPad();buildMaps();let last=performance.now();
+function loop(n){const dt=Math.min(.05,(n-last)/1000);last=n;FP+=(1/Math.max(dt,.001)-FP)*.05;pollPad();mTick();olTick(dt);update(dt);draw();if(CFG.fps)txt((FP|0)+' fps',VW-4,10,'#7CFC00','right');for(const k in JP)delete JP[k];requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+</script></body></html>
